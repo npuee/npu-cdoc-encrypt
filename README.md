@@ -7,15 +7,21 @@ Lightweight PowerShell module to protect CDOC files using a certificate.
 - Primary command: `Protect-Cdoc` — entrypoint to protect a CDOC file.
 - Helper: `Get-Certificate` resolves an 11-digit ID to a Estonian National certificate file and saves it to disk.
 
+## Prerequisites
+
+To run `cdoc-tool.exe` successfully, the machine must have the **Microsoft Visual C++ 2015–2022 Redistributable (x64)** installed (minimum version **14.40.33816**).
+
+- [Download latest Visual C++ Redistributable (x64)](https://aka.ms/vs/17/release/vc_redist.x64.exe)
+
 ## Quick start
 
-1.Import the module from the module folder:
+1. Import the module from the module folder (use the `.psd1` manifest to ensure all dependencies load correctly):
 
 ```powershell
-Import-Module .\npu-cdoc-encrypt\npu-cdoc-encrypt.psm1
+Import-Module .\npu-cdoc-encrypt\npu-cdoc-encrypt.psd1
 ```
 
-2.Protect a file (file mode):
+2. Protect a file (file mode):
 
 ```powershell
 Protect-Cdoc -InputFile 'C:\data\input.txt' -Out 'C:\data\output.cdoc' -ID 12345678901
