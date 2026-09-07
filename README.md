@@ -1,12 +1,11 @@
-
 # npu-cdoc-encrypt
 
-Lightweight PowerShell module to protect CDOC files using a certificate.
+Lightweight PowerShell module to protect CDOC files using Estonian eID recipient certificates. Supports both **SK ID Solutions** (`esteid.ldap.sk.ee`) and **Thales & Zetes** (`ldap.eidpki.ee`) directories.
 
 ## Overview
 
-- Primary command: `Protect-Cdoc` — entrypoint to protect a CDOC file.
-- Helper: `Get-Certificate` resolves an 11-digit ID to a Estonian National certificate file and saves it to disk.
+- Primary command: `Protect-Cdoc` — entrypoint to protect a CDOC file or pipeline stream.
+- Helper: `Get-Certificate` resolves an 11-digit personal code to an Estonian National personal ID certificate file and saves it to disk.
 
 ## Prerequisites
 
@@ -16,7 +15,7 @@ To run `cdoc-tool.exe` successfully, the machine must have the **Microsoft Visua
 
 ## Quick start
 
-1. Import the module from the module folder (use the `.psd1` manifest to ensure all dependencies load correctly):
+1. Import the module from the module manifest:
 
 ```powershell
 Import-Module .\npu-cdoc-encrypt\npu-cdoc-encrypt.psd1
@@ -25,34 +24,47 @@ Import-Module .\npu-cdoc-encrypt\npu-cdoc-encrypt.psd1
 2. Protect a file (file mode):
 
 ```powershell
-Protect-Cdoc -InputFile 'C:\data\input.txt' -Out 'C:\data\output.cdoc' -ID 12345678901
+Protect-Cdoc -InputFile 'C:\data\input.txt' -Out 'C:\data\output.cdoc' -ID '38001085718'
 ```
 
-3.Protect content from the pipeline (string mode):
+3. Multi-recipient encryption:
 
 ```powershell
-Get-Content 'C:\data\input.txt' -Raw | Protect-Cdoc -Out 'C:\data\output.cdoc' -ID 12345678901
+Protect-Cdoc -InputFile 'C:\data\contract.pdf' -ID '38001085718', '48001085718'
 ```
 
-When `-Out` contains only a filename (no directory), the cmdlet will write the protected file to the system temporary directory and emit the absolute path to the created file.
+4. Protect content from the pipeline (string mode):
+
+```powershell
+Get-Content 'C:\data\input.txt' -Raw | Protect-Cdoc -Out 'C:\data\output.cdoc' -ID '38001085718'
+```
+
+5. Protect multiple files from the pipeline:
+
+```powershell
+Get-ChildItem 'C:\Confidential\*.pdf' | Protect-Cdoc -Out 'C:\Encrypted\' -ID '38001085718'
+```
 
 ## Usage & Commands
 
 ### Protect-Cdoc
 
-Protects CDOC content using a recipient certificate resolved by an 11‑digit identifier.
+Protects CDOC content using one or more recipient certificates resolved by 11‑digit personal codes.
 
 ```powershell
-Protect-Cdoc -InputFile <String> -Out <String> -ID <String>
-Protect-Cdoc -InputString <String> -Out <String> -ID <String> [-TempFileName <String>] [-KeepTemp]
+Protect-Cdoc -InputFile <String> [-Out <String>] -ID <String[]>
+Protect-Cdoc -InputString <String> [-Out <String>] -ID <String[]> [-TempFileName <String>] [-KeepTemp]
 ```
 
 Key behavior:
 
-- Accepts either `-InputFile` (file mode) or `-InputString` / pipeline input (string mode).
-- Resolves the recipient certificate by calling `Get-Certificate -ID <ID>` and passes the certificate file to `utils\cdoc-tool.exe`.
-- If `-Out` is filename-only, output is written to the system temp directory; on success the cmdlet writes the absolute output path to the pipeline.
-- Temporary files (downloaded certificate and temporary input) are removed by default unless `-KeepTemp` is used.
+- Accepts either `-InputFile` / `-In` (file mode) or `-InputString` / pipeline input (string mode).
+- Accepts multiple recipients (`-ID '38001085718', '48001085718'`).
+- Resolves each recipient certificate using `Get-Certificate` from SK or Thales/Zetes LDAP directories and passes each to `cdoc-tool.exe` as `--rcpt`.
+- If `-Out` is omitted in file mode, defaults to `<InputFile>.cdoc`.
+- If `-Out` is a directory, writes `<BaseName>.cdoc` inside that directory.
+- If `-Out` is filename-only, output is written to the system temp directory; on success the cmdlet emits the absolute output path to the pipeline.
+- Temporary certificate and input files are automatically cleaned up in `finally`.
 
 ### Get-Certificate
 
@@ -66,45 +78,43 @@ If `-Out` is a directory, the certificate is written as `cert_<ID>.cer`; if `-Ou
 
 ### Parameters (Protect-Cdoc)
 
-- `-InputFile` (String): Path to an existing input file. Use this parameter or `-InputString`.
+- `-InputFile` / `-In` (String): Path to an existing input file. Supports pipeline binding (`FullName`, `PSPath`).
 - `-InputString` (String): Raw input content. When used, a temporary `.txt` input file is created unless the pipeline provides a file.
 - `-TempFileName` (String): Optional name or path for the temporary input file created when using `-InputString`.
-- `-Out` (String): Destination path for the protected output CDOC file. If only a filename is provided the module uses the system temp directory. Parent directories are created automatically when needed.
-- `-ID` (String): 11‑digit numeric certificate identifier (validated by regex `^\d{11}$`).
+- `-Out` (String): Destination path for the protected output CDOC file. Defaults to `<InputFile>.cdoc` if omitted in file mode.
+- `-ID` (String[]): One or more 11‑digit numeric personal identification codes (validated by regex `^\d{11}$`).
 - `-KeepTemp` (Switch): Preserve temporary input file created for `-InputString`.
 
 ## Examples
 
-### File mode
+### Single and Multi-Recipient File Encryption
 
 ```powershell
-Protect-Cdoc -InputFile 'C:\data\input.txt' -Out 'C:\data\output.cdoc' -ID 12345678901
+# Single recipient
+Protect-Cdoc -InputFile 'C:\data\input.txt' -ID '38001085718'
+
+# Multiple recipients
+Protect-Cdoc -In 'C:\data\input.txt' -Out 'C:\data\shared.cdoc' -ID '38001085718', '48001085718'
 ```
 
-### Pipeline / string mode (creates temporary .txt input)
+### Pipeline Batch File Encryption
 
 ```powershell
-Get-Content 'C:\data\input.txt' -Raw | Protect-Cdoc -Out 'C:\data\output.cdoc' -ID 12345678901
+Get-ChildItem 'C:\data\*.txt' | Protect-Cdoc -Out 'C:\encrypted\' -ID '38001085718'
 ```
 
-### Write to temp by using filename-only `-Out`
+### Pipeline String Mode
 
 ```powershell
-Get-Content 'C:\data\input.txt' -Raw | Protect-Cdoc -Out 'output.cdoc' -ID 12345678901
-# => writes to system temp directory and prints full path, e.g. C:\Users\<user>\AppData\Local\Temp\output.cdoc
+"Secret Password / API Key" | Protect-Cdoc -Out 'credentials.cdoc' -ID '38001085718'
+# => writes to system temp directory and emits full path, e.g. C:\Users\<user>\AppData\Local\Temp\credentials.cdoc
 ```
 
 ## Notes
 
-- `-ID` is strictly validated to 11 numeric characters.
-- The module depends on `utils\cdoc-tool.exe` to perform the protection. Ensure the `utils/` directory and required DLLs are present.
-- Temporary certificate files saved to the system temp directory are removed after `cdoc-tool.exe` completes; use `-KeepTemp` only to preserve the temporary input.
-
-## Contributing
-
-Issues and pull requests are welcome. For integration help (certificate retrieval, additional cmdlets, automated tests), open an issue describing the change.
-
-For implementation details, see the module manifest and implementation files in the repository.
+- Targets strictly personal citizen identity cards (`Identity card of Estonian citizen` / `IdentityCardEstonianCitizen`).
+- The module depends on `utils\cdoc-tool.exe` to perform the protection.
+- Temporary certificate files saved to the system temp directory are removed after `cdoc-tool.exe` completes; use `-KeepTemp` only to preserve temporary input.
 
 ## References
 
